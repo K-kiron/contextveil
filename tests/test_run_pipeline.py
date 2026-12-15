@@ -4,6 +4,7 @@ import json
 
 import pytest
 
+from benchmarks import evaluate_public
 from benchmarks.run_pipeline import ReplayDetector, run_pipeline, select_neural_predictions
 from contextveil.models import ContextVeilError, Entity, ValidationError
 
@@ -112,3 +113,76 @@ def test_neural_selection_includes_valid_cued_dob_and_application_id():
 
     assert [(text[entity.start:entity.end], entity.label) for entity in selected] == [
         ("1990-01-02", "DATE"), ("AB123", "ID")]
+
+
+def _public_report(tmp_path, monkeypatch, dataset, cases, predictions):
+    documents = evaluate_public._documents(cases, dataset == "tab")
+    monkeypatch.setattr(evaluate_public, "_baseline_predictions", lambda *args: predictions)
+    evaluate_public._evaluate(tmp_path, "dev", dataset, 0.65, "baseline", cases, {}, "synthetic",
+                              documents, ResidualDetector(), None, {})
+    path = tmp_path / "pipeline-dev" / f"{dataset}_baseline_report.json"
+    return json.loads(path.read_text(encoding="utf-8"))
+
+
+def test_propagated_replacements_count_separately_for_each_tab_layer(tmp_path, monkeypatch):
+    text = "Alice met Alice Smith."
+    cases = [
+        {"uid": "doc:1:0", "text": text, "entities": [
+            {"start": 0, "end": 5, "label": "PERSON"}, {"start": 10, "end": 15, "label": "PERSON"}]},
+        {"uid": "doc:1:1", "text": text, "entities": [{"start": 10, "end": 21, "label": "PERSON"}]},
+        {"uid": "doc:1:2", "text": text, "entities": []},
+    ]
+    report = _public_report(tmp_path, monkeypatch, "tab", cases, [[Entity(0, 5, "ORG")]])
+    assert report["detector_scores"]["overall"]["mentions"]["covered"] == 1
+    assert report["pipeline"]["status_counts"] == {"checks_passed": 1}
+    # Propagation covers both short mentions despite the label mismatch, but leaves Smith.
+    assert report["pipeline"]["release_coverage"] == {
+        "failed_cases": 0,
+        "checks_passed": {
+            "cases": 3, "gold_positive_cases": 2, "cases_with_uncovered_mentions": 1,
+            "uncovered_case_rate": 0.5, "mentions": {"covered": 2, "total": 3, "recall": 2 / 3},
+        },
+        "review_required": {
+            "cases": 0, "gold_positive_cases": 0, "cases_with_uncovered_mentions": 0,
+            "uncovered_case_rate": None, "mentions": {"covered": 0, "total": 0, "recall": None},
+        },
+    }
+
+
+def test_failed_and_unannotated_cases_do_not_dilute_release_rates(tmp_path, monkeypatch):
+    gold = [{"start": 0, "end": 5, "label": "PERSON"}]
+    cases = [
+        {"uid": "miss", "text": "Alice left.", "entities": gold},
+        {"uid": "empty", "text": "Nothing.", "entities": []},
+        {"uid": "review", "text": "Alice and remnant", "entities": gold},
+        {"uid": "error", "text": "Alice", "entities": gold},
+    ]
+    predictions = [[], [], [Entity(0, 5, "PERSON")], [Entity(0, 3, "PERSON"), Entity(2, 5, "ORG")]]
+    report = _public_report(tmp_path, monkeypatch, "gretel", cases, predictions)
+    coverage = report["pipeline"]["release_coverage"]
+    assert coverage["failed_cases"] == 1
+    assert coverage["checks_passed"]["cases"] == 2
+    assert coverage["checks_passed"]["uncovered_case_rate"] == 1
+    assert coverage["checks_passed"]["mentions"] == {"covered": 0, "total": 1, "recall": 0}
+    assert coverage["review_required"]["uncovered_case_rate"] == 0
+    assert coverage["review_required"]["mentions"] == {"covered": 1, "total": 1, "recall": 1}
+
+
+def test_no_gold_has_undefined_rates_and_ag_news_is_unscored(tmp_path, monkeypatch):
+    run = run_pipeline(["No names."], [[]], ResidualDetector(), gold_layers=[[[]]])
+    passed = run["release_coverage"]["checks_passed"]
+    assert passed["cases"] == 1 and passed["gold_positive_cases"] == 0
+    assert passed["uncovered_case_rate"] is None and passed["mentions"]["recall"] is None
+    cases = [{"uid": "news", "text": "No names.", "label": 0}]
+    report = _public_report(tmp_path, monkeypatch, "ag_news", cases, [[]])
+    assert report["pipeline"]["release_coverage"] is None
+
+
+def test_coverage_requires_every_character_including_internal_spaces():
+    texts = ["ÅB", "Å B"]
+    predictions = [[Entity(0, 1, "ID"), Entity(len(text) - 1, len(text), "ID")] for text in texts]
+    layers = [[[{"start": 0, "end": len(text), "label": "PERSON"}]] for text in texts]
+    run = run_pipeline(texts, predictions, ResidualDetector(), gold_layers=layers)
+    passed = run["release_coverage"]["checks_passed"]
+    assert passed["mentions"] == {"covered": 1, "total": 2, "recall": 0.5}
+    assert passed["cases_with_uncovered_mentions"] == 1

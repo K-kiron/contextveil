@@ -40,10 +40,14 @@ def _write_json(path: Path, value: dict) -> None:
     temporary.replace(path)
 
 
+def _document_id(case: dict, tab: bool) -> str:
+    return case["uid"].rsplit(":", 1)[0] if tab else case["uid"]
+
+
 def _documents(cases: list[dict], tab: bool) -> list[tuple[str, str]]:
     documents = {}
     for case in cases:
-        uid = case["uid"].rsplit(":", 1)[0] if tab else case["uid"]
+        uid = _document_id(case, tab)
         if uid in documents and documents[uid] != case["text"]:
             raise ValueError("Annotation layers disagree on document text.")
         documents[uid] = case["text"]
@@ -226,10 +230,16 @@ def _evaluate(root: Path, split: str, dataset: str, threshold: float, backend: s
         selected = _neural_predictions(root, split, dataset, documents, source_hash, detector,
                                        threshold, signature)
     lookup = {uid: prediction for (uid, _), prediction in zip(documents, selected)}
-    detector_scores = None if dataset == "ag_news" else score_predictions(
-        cases, [lookup[case["uid"].rsplit(":", 1)[0] if dataset == "tab" else case["uid"]]
-                for case in cases])
-    run = run_pipeline([text for _, text in documents], selected, detector)
+    detector_scores = None
+    gold_layers = None
+    if dataset != "ag_news":
+        case_ids = [_document_id(case, dataset == "tab") for case in cases]
+        detector_scores = score_predictions(cases, [lookup[uid] for uid in case_ids])
+        layers = {uid: [] for uid, _ in documents}
+        for uid, case in zip(case_ids, cases):
+            layers[uid].append(case["entities"])
+        gold_layers = [layers[uid] for uid, _ in documents]
+    run = run_pipeline([text for _, text in documents], selected, detector, gold_layers=gold_layers)
     counts = Counter(report["status"] for report in run["reports"])
     if (len(run["outputs"]) != len(documents) or sum(counts.values()) != len(documents)
             or sum(run["success"]) + counts["failed"] != len(documents)):
@@ -244,6 +254,7 @@ def _evaluate(root: Path, split: str, dataset: str, threshold: float, backend: s
         "detector_scope": "Cached original-text proposals; not output redaction coverage.",
         "detector_scores": detector_scores,
         "pipeline": {
+            "release_coverage": run["release_coverage"],
             "status_counts": dict(counts), "failures": run["errors"],
             "preparation_failures": run["preparation_failures"],
             "successful_outputs": sum(run["success"]),

@@ -62,6 +62,49 @@ def _coverage(covered: int, total: int) -> dict:
     return {"covered": covered, "total": total, "recall": covered / total if total else None}
 
 
+class ReleaseCoverage:
+    """Aggregate final replacement coverage, counting each annotation layer independently."""
+
+    def __init__(self) -> None:
+        self.counts = {status: Counter() for status in ("checks_passed", "review_required")}
+        self.failed_cases = 0
+
+    def record(self, status: str, layers: list[list[dict]], replaced: bytearray) -> None:
+        if status == "failed":
+            self.failed_cases += len(layers)
+            return
+        counts = self.counts[status]
+        for layer in layers:
+            counts["cases"] += 1
+            # Use the same gold mention keys as score_predictions. Replacement labels do not matter.
+            mentions = {(item["start"], item["end"], item["label"]) for item in layer}
+            if not mentions:
+                continue
+            if any(type(start) is not int or type(end) is not int or not 0 <= start < end <= len(replaced)
+                   for start, end, _ in mentions):
+                raise ContextVeilError("Gold mentions must be nonempty and within the source text.")
+            covered = sum(replaced.count(b"\x01", start, end) == end - start
+                          for start, end, _ in mentions)
+            counts["gold_positive_cases"] += 1
+            counts["cases_with_uncovered_mentions"] += covered < len(mentions)
+            counts["covered"] += covered
+            counts["total"] += len(mentions)
+
+    def summary(self) -> dict:
+        result = {"failed_cases": self.failed_cases}
+        for status, counts in self.counts.items():
+            positive = counts["gold_positive_cases"]
+            missed = counts["cases_with_uncovered_mentions"]
+            result[status] = {
+                "cases": counts["cases"],
+                "gold_positive_cases": positive,
+                "cases_with_uncovered_mentions": missed,
+                "uncovered_case_rate": missed / positive if positive else None,
+                "mentions": _coverage(counts["covered"], counts["total"]),
+            }
+        return result
+
+
 def score_predictions(cases: list[dict], predictions: list[list[Entity]]) -> dict:
     """Score independent annotation units without returning text, IDs, or raw spans."""
     if type(cases) is not list or type(predictions) is not list or len(cases) != len(predictions):

@@ -5,6 +5,7 @@ from __future__ import annotations
 from collections import Counter
 from time import perf_counter
 
+from benchmarks.privacy_metrics import ReleaseCoverage
 from contextveil.detectors import CompositeDetector, RegexDetector, SpacyDetector
 from contextveil.engine import Anonymizer
 from contextveil.models import ContextVeilError, Entity, ValidationError
@@ -80,9 +81,11 @@ def _error_kind(error: Exception) -> str:
     return "detector_error" if isinstance(error, ContextVeilError) else "unexpected_error"
 
 
-def run_pipeline(texts: list[str], predictions: list[list[Entity]], detector) -> dict:
+def run_pipeline(texts: list[str], predictions: list[list[Entity]], detector, *,
+                 gold_layers: list[list[list[dict]]] | None = None) -> dict:
     """Use real residual detection and final pipeline gates, one linkage scope per document.
 
+    gold_layers groups validated positive mention lists by document, then annotation layer.
     The returned outputs may contain sensitive source material and belong only in a
     caller-controlled local benchmark directory.
     """
@@ -93,6 +96,9 @@ def run_pipeline(texts: list[str], predictions: list[list[Entity]], detector) ->
             or not callable(getattr(detector, "detect", None))
             or type(getattr(detector, "contextual", None)) is not bool):
         raise ContextVeilError("Pipeline inputs need aligned nonempty texts, Entity lists, and a detector.")
+    if gold_layers is not None and len(gold_layers) != len(texts):
+        raise ContextVeilError("Gold annotation layers must align with pipeline documents.")
+    coverage = ReleaseCoverage() if gold_layers is not None else None
     cached = {}
     for text, entries in zip(texts, predictions):
         if text in cached and cached[text] != entries:
@@ -130,9 +136,19 @@ def run_pipeline(texts: list[str], predictions: list[list[Entity]], detector) ->
     reports = []
     errors = Counter()
     started = perf_counter()
-    for text in texts:
+    for index, text in enumerate(texts):
+        if coverage is not None:
+            # One plain-text segment per document. Keep this mask local to the final replay.
+            replaced = bytearray(len(text))
+
+            def mark(start: int, end: int) -> None:
+                replaced[start:end] = b"\x01" * (end - start)
+
         try:
-            result = Anonymizer(detector=replay).anonymize_text(text)
+            anonymizer = Anonymizer(detector=replay)
+            if coverage is not None:
+                anonymizer._on_replacement = mark
+            result = anonymizer.anonymize_text(text)
         except Exception as error:
             kind = _error_kind(error)
             outputs.append("")
@@ -153,7 +169,10 @@ def run_pipeline(texts: list[str], predictions: list[list[Entity]], detector) ->
                 "contextual_detection": report["contextual_detection"],
                 "review_reasons": report["review_reasons"],
             })
+        if coverage is not None:
+            coverage.record(reports[-1]["status"], gold_layers[index], replaced)
     return {
+        "release_coverage": coverage.summary() if coverage is not None else None,
         "outputs": outputs,
         "success": success,
         "auto_release": auto_release,

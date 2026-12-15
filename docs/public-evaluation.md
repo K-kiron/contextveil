@@ -100,6 +100,29 @@ Review includes new candidates from the genuine residual scan. Failures include 
 | gretel | 66.48% | 16.30% |
 | ag_news | 82.11% | 16.28% |
 
+### Gold mentions remaining after replacement
+
+New Gretel and TAB reports include `pipeline.release_coverage` in the local
+`*_report.json` files. The historical tables above predate this metric. Use a
+fresh freeze for the updated evaluator. AG News has no gold spans, so its
+coverage field is `null`.
+
+For each of `checks_passed` and `review_required`, `cases` counts annotation
+layers, including those with no positive mentions. A TAB document can contribute
+several independent layers under the same status. `uncovered_case_rate` divides
+the number of cases with at least one incomplete mention by `gold_positive_cases`.
+For example, if one of two positive layers has a miss and a third layer has no
+gold mentions, the rate is 1/2. `failed_cases` counts layers with no usable output
+and excludes them from both rates. Empty denominators yield `null`.
+
+`mentions.recall` divides fully replaced gold mentions by all gold mentions in
+that status, using the detector score's distinct (start, end, label) keys per
+layer. Every source character, including internal whitespace, must be covered by
+the union of actual replacements. Propagated matches count regardless of the
+replacement label. Partial matches count as misses. Only aggregates leave the
+scorer. This measures annotated span coverage, which cannot establish that
+unannotated details or contextual clues are safe to release.
+
 ## Reproduce
 
 Run from the source checkout or extracted source distribution. Keep the workspace outside the repository. The commands below require a CUDA-capable setup for the benchmark predictor; the SDK also supports CPU inference. Install a compatible PyTorch CUDA build explicitly; the recorded run used torch 2.8.0+cu128. Package/model versions are in the JSON protocol. The model is downloaded only by the explicit setup command.

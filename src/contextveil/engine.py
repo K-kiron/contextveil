@@ -86,6 +86,8 @@ class Anonymizer:
         if any(not isinstance(v, UtilityCheck) or not re.fullmatch(r"[a-zA-Z0-9_-]{1,64}", v.name)
                for v in self.validators):
             raise ContextVeilError("Validator names must be short, non-sensitive identifiers.")
+        # Optional in-memory observer for plain-text benchmarks. Never include offsets in reports.
+        self._on_replacement: Callable[[int, int], None] | None = None
         self._namespace = secrets.token_hex(6)
         self._tokens: dict[tuple[str, str, str], str] = {}
         self._counts: Counter = Counter()
@@ -156,6 +158,8 @@ class Anonymizer:
                         self._tokens[key] = f"[[{entity.label}_{self._counts[entity.label]}_{self._namespace}]]"
                     token = self._tokens[key]
                     parts.append(token)
+                    if self._on_replacement is not None:
+                        self._on_replacement(entity.start, entity.end)
                     residual_parts.append(" " * len(token))
                     entity_counts[entity.label] += 1
                     selected_count += 1
