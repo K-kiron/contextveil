@@ -7,6 +7,7 @@ from sklearn.feature_extraction.text import TfidfVectorizer
 from sklearn.linear_model import LogisticRegression
 from sklearn.metrics import f1_score
 from sklearn.pipeline import make_pipeline
+from sklearn.utils.validation import column_or_1d
 
 
 def fit_classifier(train_texts: list[str], train_labels: list[str]):
@@ -77,6 +78,18 @@ def _class_accuracy(labels: np.ndarray, original: np.ndarray, anonymized: np.nda
             "accuracy_delta": anonymized_accuracy - original_accuracy}
 
 
+def _predict_labels(model, texts: list[str]) -> np.ndarray:
+    predictions = model.predict(texts)
+    # Comparing (n, 1) with (n,) would broadcast to all pairs of documents.
+    try:
+        labels = column_or_1d(predictions)
+    except ValueError:
+        raise ValueError("The classifier must return one label per document.") from None
+    if len(labels) != len(texts):
+        raise ValueError("The classifier returned the wrong number of predictions.")
+    return labels
+
+
 def evaluate_classifier(model, originals: list[str], outputs: list[str],
                         labels: list[str], seed: int = 20261022,
                         available: list[bool] | None = None) -> dict:
@@ -90,21 +103,17 @@ def evaluate_classifier(model, originals: list[str], outputs: list[str],
         raise ValueError("Availability must be a boolean list aligned with the inputs.")
     availability = np.asarray(available if available is not None else [True] * len(originals))
     classes = np.asarray(model.classes_)
-    truth = np.asarray(labels)
+    truth = column_or_1d(labels)
     if not np.isin(truth, classes).all():
         raise ValueError("Evaluation labels must be among the classifier's training classes.")
-    original_predictions = np.asarray(model.predict(originals))
+    original_predictions = _predict_labels(model, originals)
     abstention = "__CONTEXTVEIL_ABSTAIN__"
     while abstention in classes:
         abstention += "_"
     anonymized_predictions = np.full(len(outputs), abstention, dtype=object)
     if availability.any():
-        predictions = np.asarray(model.predict([text for text, ok in zip(outputs, availability) if ok]))
-        if len(predictions) != int(availability.sum()):
-            raise ValueError("The classifier returned the wrong number of predictions.")
-        anonymized_predictions[availability] = predictions
-    if len(original_predictions) != len(truth):
-        raise ValueError("The classifier returned the wrong number of predictions.")
+        available_outputs = [text for text, ok in zip(outputs, availability) if ok]
+        anonymized_predictions[availability] = _predict_labels(model, available_outputs)
     changed = np.fromiter((ok and before != after for before, after, ok in
                            zip(originals, outputs, availability)),
                           dtype=bool, count=len(originals))

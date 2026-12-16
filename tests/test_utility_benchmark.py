@@ -105,3 +105,42 @@ def test_availability_requires_one_real_boolean_per_example(available):
         evaluate_classifier(
             WordClassifier(), ["good", "bad"], ["good", "bad"],
             ["positive", "negative"], available=available)
+
+
+@pytest.mark.parametrize("available", [[True, True], [True, False], [False, False]])
+def test_column_predictions_preserve_paired_scores_and_abstentions(available):
+    class ColumnClassifier(WordClassifier):
+        def predict(self, texts):
+            return [[label] for label in super().predict(texts)]
+
+    originals = ["good", "bad"]
+    outputs = ["bad", "bad"]
+    labels = ["positive", "negative"]
+    expected = evaluate_classifier(WordClassifier(), originals, outputs, labels, available=available)
+    actual = evaluate_classifier(ColumnClassifier(), originals, outputs, labels, available=available)
+
+    assert actual == expected
+
+
+@pytest.mark.parametrize("bad_input", ["good", "bad"])
+def test_multiple_predictions_per_document_are_rejected(bad_input):
+    class MultiOutputClassifier(WordClassifier):
+        def predict(self, texts):
+            labels = super().predict(texts)
+            return [[label, label] for label in labels] if texts[0] == bad_input else labels
+
+    with pytest.raises(ValueError, match="one label per document"):
+        evaluate_classifier(MultiOutputClassifier(), ["good", "good"], ["bad", "bad"],
+                            ["positive", "negative"])
+
+
+def test_short_prediction_column_cannot_broadcast_to_multiple_documents():
+    class ShortClassifier(WordClassifier):
+        def predict(self, texts):
+            if texts[0] == "bad":
+                return [["negative"]]
+            return super().predict(texts)
+
+    with pytest.raises(ValueError, match="wrong number of predictions"):
+        evaluate_classifier(ShortClassifier(), ["good", "good"], ["bad", "bad"],
+                            ["positive", "positive"])
