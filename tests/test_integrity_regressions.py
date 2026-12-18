@@ -88,3 +88,19 @@ def test_f1_is_zero_when_all_gold_entities_are_missed():
     metrics = evaluate([{"text": "Alice", "entities": [{"start": 0, "end": 5, "label": "PERSON"}]}],
                        NoCandidates())["overall"]["exact"]
     assert metrics["precision"] is None and metrics["recall"] == 0 and metrics["f1"] == 0
+
+
+@pytest.mark.parametrize("separator", ["\u0085", "\u2028", "\u2029"])
+@pytest.mark.parametrize("escaped", [False, True])
+def test_jsonl_preserves_unicode_separators_inside_strings(separator, escaped):
+    note = f"first{separator}second"
+    record = json.dumps({"note": note, "name": "Alice"}, ensure_ascii=escaped)
+    source = record + '\r\n\r\n{"note":"last"}'
+    result = Anonymizer(NoCandidates()).anonymize(load_text(source, "jsonl"))
+
+    first, blank, last = result.text.split("\n")
+    assert json.loads(first)["note"] == note
+    assert json.loads(first)["name"].startswith("[[PERSON_")
+    assert blank == ""
+    assert json.loads(last) == {"note": "last"}
+    assert result.report["checks"]["structured_roundtrip"] is True

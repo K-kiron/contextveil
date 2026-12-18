@@ -157,3 +157,17 @@ def test_evaluate_threshold_failure_and_invalid_threshold(tmp_path, capsys):
     captured = capsys.readouterr()
     assert not captured.out
     assert "threshold" in captured.err.lower()
+
+
+def test_evaluate_preserves_entity_offsets_after_unicode_separators(tmp_path, capsys):
+    dataset = tmp_path / "gold.jsonl"
+    prefix = "first\u2028second\u2029third\u0085"
+    text = prefix + "alice@example.test"
+    case = {"text": text, "entities": [{"start": len(prefix), "end": len(text), "label": "EMAIL"}]}
+    lines = [json.dumps(case, ensure_ascii=False), json.dumps({"text": "None", "entities": []})]
+    dataset.write_bytes("\r\n".join(lines).encode("utf-8"))
+
+    assert cli.main(["evaluate", str(dataset), "--rules-only"]) == 0
+    report = json.loads(capsys.readouterr().out)
+    assert report["cases"] == 2
+    assert report["overall"]["exact"]["recall"] == 1

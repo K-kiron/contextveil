@@ -161,9 +161,9 @@ def _parse_json(text: str) -> Any:
 
 
 def _jsonl(text: str) -> Document:
-    lines = text.splitlines()
     documents: list[Document | None] = []
-    for line in lines:
+    # Unlike splitlines(), universal newlines leave U+0085, U+2028 and U+2029 inside JSON strings.
+    for line in io.StringIO(text, newline=None):
         if not line.strip():
             documents.append(None)
             continue

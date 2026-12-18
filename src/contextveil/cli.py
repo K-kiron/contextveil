@@ -122,7 +122,8 @@ def main(argv: list[str] | None = None) -> int:
             if dataset.stat().st_size > MAX_SOURCE_BYTES:
                 raise ContextVeilError("Evaluation dataset exceeds the size limit.")
             try:
-                cases = [json.loads(line) for line in dataset.read_text(encoding="utf-8-sig").splitlines() if line.strip()]
+                with dataset.open(encoding="utf-8-sig") as records:
+                    cases = [json.loads(line) for line in records if line.strip()]
             except (ValueError, UnicodeError):
                 raise ContextVeilError("Invalid evaluation JSONL.") from None
             report = evaluate(cases, detector)
