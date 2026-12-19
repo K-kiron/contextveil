@@ -119,6 +119,19 @@ def test_report_contains_no_source_pii_or_field_hint():
     assert result.report["entity_counts"]["EMAIL"] == 1
 
 
+@pytest.mark.parametrize("cells", [
+    "<th>Contacts</th><td>alex@<b>example</b>.test</td><td>lee@example.test</td><th>Paris</th>",
+    "<th>Contacts<td>alex@<b>example</b>.test<td>lee@example.test<th>Paris",
+])
+def test_html_table_cells_keep_adjacent_emails_and_labels_separate(cells):
+    document = load_text(f"<table><tr>{cells}</tr></table>", "html")
+    result = Anonymizer(RegexDetector()).anonymize(document)
+    assert result.report["entity_counts"]["EMAIL"] == 2
+    label, first, second, city = result.text.splitlines()
+    assert (label, city) == ("Contacts", "Paris")
+    assert all(re.fullmatch(r"\[\[EMAIL_\d+_[0-9a-f]+\]\]", value) for value in (first, second))
+
+
 def test_regex_only_requires_review_when_contextual_detection_is_required():
     result = Anonymizer(detector=RegexDetector()).anonymize_text("Contact alice@example.test.")
     assert "alice@example.test" not in result.text

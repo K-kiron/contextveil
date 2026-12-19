@@ -282,6 +282,8 @@ def _yaml(text: str) -> Document:
 
 
 class _HTMLText(HTMLParser):
+    _boundaries = frozenset({"p", "div", "li", "tr", "th", "td", "h1", "h2", "h3", "h4", "h5", "h6"})
+
     def __init__(self) -> None:
         super().__init__(convert_charrefs=True)
         self.text_parts: list[str] = []
@@ -307,12 +309,13 @@ class _HTMLText(HTMLParser):
             self.extras.append(data.strip())
 
     def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
-        if tag in {"p", "div", "li", "br", "hr", "tr", "h1", "h2", "h3", "h4", "h5", "h6"}:
+        # A new cell can start without an explicit closing tag for the previous cell.
+        if tag in self._boundaries or tag in {"br", "hr"}:
             self._flush()
         self.extras.extend(value for _, value in attrs if value and value.strip())
 
     def handle_endtag(self, tag: str) -> None:
-        if tag in {"p", "div", "li", "tr", "h1", "h2", "h3", "h4", "h5", "h6"}:
+        if tag in self._boundaries:
             self._flush()
 
 
