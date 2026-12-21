@@ -371,6 +371,20 @@ def _xml(text: str) -> Document:
     return _extracted(parts + extras, "xml")
 
 
+def _docx_paragraph_text(paragraph: ET.Element, namespace: str) -> str:
+    # A w:tab in paragraph properties defines a tab stop, not a character.
+    run_tabs = set(paragraph.iterfind(f".//{namespace}r/{namespace}tab"))
+    chunks = []
+    for element in paragraph.iter():
+        if element.tag in (namespace + "t", namespace + "instrText"):
+            chunks.append(element.text or "")
+        elif element in run_tabs:
+            chunks.append("\t")
+        elif element.tag in (namespace + "br", namespace + "cr"):
+            chunks.append("\n")
+    return "".join(chunks)
+
+
 def _docx(raw: bytes) -> Document:
     try:
         with zipfile.ZipFile(io.BytesIO(raw)) as archive:
@@ -392,8 +406,7 @@ def _docx(raw: bytes) -> Document:
                 root = ET.fromstring(xml)
                 namespace = "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}"
                 for paragraph in root.iter(namespace + "p"):
-                    paragraph_text = "".join(element.text or "" for element in paragraph.iter()
-                                             if element.tag in (namespace + "t", namespace + "instrText"))
+                    paragraph_text = _docx_paragraph_text(paragraph, namespace)
                     if paragraph_text.strip():
                         parts.append(paragraph_text)
             if not parts:

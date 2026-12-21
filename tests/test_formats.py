@@ -1,10 +1,12 @@
 import io
 import json
+import re
 import zipfile
 from decimal import Decimal
 
 import pytest
 
+from contextveil import Anonymizer, RegexDetector
 from contextveil.formats import load_document, load_text
 from contextveil.models import ContextVeilError
 
@@ -158,6 +160,32 @@ def test_docx_extracts_paragraph_across_runs_without_original_archive(tmp_path):
     assert document.output_suffix == ".txt"
     assert document.render(["[PERSON]"]) == "[PERSON]\n"
     assert "private metadata" not in document.render(["[PERSON]"])
+
+
+@pytest.mark.parametrize("control,separator", [
+    ("<w:tab/>", "\t"),
+    ("<w:br/>", "\n"),
+    ('<w:br w:type="page"/>', "\n"),
+    ('<w:br w:type="column"/>', "\n"),
+    ("<w:cr/>", "\n"),
+])
+def test_docx_run_controls_separate_emails_without_inserting_tab_stops(tmp_path, control, separator):
+    path = tmp_path / "contacts.docx"
+    xml = ('<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">'
+           '<w:body><w:p><w:pPr><w:tabs><w:tab w:val="left" w:pos="720"/></w:tabs></w:pPr>'
+           '<w:r><w:t>alex@</w:t></w:r>'
+           f'<w:r><w:t>example.test</w:t>{control}<w:t>lee@example.test</w:t></w:r>'
+           '</w:p></w:body></w:document>')
+    with zipfile.ZipFile(path, "w") as archive:
+        archive.writestr("[Content_Types].xml", "<Types/>")
+        archive.writestr("word/document.xml", xml)
+    document = load_document(path)
+    assert [s.text for s in document.segments] == [f"alex@example.test{separator}lee@example.test"]
+    result = Anonymizer(RegexDetector()).anonymize(document)
+    assert result.report["entity_counts"]["EMAIL"] == 2
+    token = r"\[\[EMAIL_\d+_[0-9a-f]+\]\]"
+    assert re.fullmatch(token + separator + token + "\n", result.text)
+    assert result.report["status"] == "review_required"
 
 
 def test_docx_cannot_bypass_entity_guard_using_utf16(tmp_path):
