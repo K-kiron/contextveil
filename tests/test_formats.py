@@ -101,6 +101,26 @@ def test_yaml_rejects_aliases_duplicates_and_tags():
         load_text("value: .nan\n", "yaml")
 
 
+@pytest.mark.parametrize("literal", ["1e3", "5E-12", "+1.25e7", "001e+2"])
+def test_yaml_preserves_exponent_like_strings_alongside_numbers(literal):
+    yaml = pytest.importorskip("yaml")
+    source = f'codes: ["{literal}", 1e3]\ncontact: alex@example.test\n'
+    result = Anonymizer(RegexDetector()).anonymize(load_text(source, "yaml"))
+    parsed = yaml.safe_load(result.text)
+    assert parsed["codes"] == [literal, 1000.0]
+    assert isinstance(parsed["codes"][1], float)
+    assert parsed["contact"].startswith("[[EMAIL_")
+    assert result.report["schema_changes"]["scalar_types"] == 0
+
+
+def test_yaml_preserves_exponent_like_mapping_keys():
+    pytest.importorskip("yaml")
+    document = load_text('"1e3": "first"\n"1E+3": "second"\n', "yaml")
+    output = document.render([segment.text for segment in document.segments])
+    restored = load_text(output, "yaml")
+    assert [segment.text for segment in restored.segments] == ["1e3", "first", "1E+3", "second"]
+
+
 def test_yaml_comment_warning_only_for_actual_comments():
     pytest.importorskip("yaml")
     assert not load_text('name: "Alice # Smith"\n', "yaml").warnings

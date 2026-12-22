@@ -22,6 +22,8 @@ MAX_EXPANDED_BYTES = 40 * 1024 * 1024
 MAX_ARCHIVE_MEMBERS = 500
 MAX_PDF_PAGES = 100
 
+_YAML_EXPONENT = re.compile(r"[-+]?[0-9][0-9_]*(?:\.[0-9_]*)?[eE][-+]?[0-9]+\Z")
+
 
 def _checked(values: Sequence[str], count: int) -> None:
     if isinstance(values, (str, bytes)) or len(values) != count or any(not isinstance(value, str) for value in values):
@@ -130,6 +132,12 @@ def _structured(data: Any, format: str, *, compact: bool = False) -> Document:
             class DecimalDumper(yaml.SafeDumper):
                 pass
 
+            def represent_string(dumper: DecimalDumper, value: str) -> Any:
+                # Our loader recognizes more exponent forms than PyYAML's default resolver.
+                style = "'" if _YAML_EXPONENT.fullmatch(value) else None
+                return dumper.represent_scalar("tag:yaml.org,2002:str", value, style=style)
+
+            DecimalDumper.add_representer(str, represent_string)
             DecimalDumper.add_representer(Decimal, lambda dumper, number:
                                           dumper.represent_scalar("tag:yaml.org,2002:float", str(number)))
             return yaml.dump(restored, Dumper=DecimalDumper, allow_unicode=True, sort_keys=False)
@@ -261,7 +269,7 @@ def _yaml(text: str) -> Document:
     StrictLoader.add_constructor("tag:yaml.org,2002:float", exact_yaml_float)
     StrictLoader.add_implicit_resolver(
         "tag:yaml.org,2002:float",
-        re.compile(r"[-+]?[0-9][0-9_]*(?:\.[0-9_]*)?[eE][-+]?[0-9]+\Z"),
+        _YAML_EXPONENT,
         list("-+0123456789"),
     )
 
