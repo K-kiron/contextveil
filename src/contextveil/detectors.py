@@ -16,7 +16,8 @@ _PHONE = re.compile(
 )
 _SSN = re.compile(r"(?<!\d)(\d{3})-(\d{2})-(\d{4})(?!\d)")
 _CARD = re.compile(r"(?<!\w)(?:\d[ -]?){12,18}\d(?!\w)")
-_IPV4 = re.compile(r"(?<![\w.])(?:\d{1,3}\.){3}\d{1,3}(?![\w.])")
+# Allow a sentence-ending period, but not another dotted component.
+_IPV4 = re.compile(r"(?<![\w.])(?:\d{1,3}\.){3}\d{1,3}(?!\w|\.\w)")
 _IPV6 = re.compile(r"(?<![\w.:])(?:[A-F\d]{0,4}:){2,7}[A-F\d]{0,4}(?![\w:]|\.[\w])", re.I)
 _URL = re.compile(r"(?<!\w)https?://[^\s<>\"']+", re.I)
 _ID = re.compile(

@@ -28,6 +28,11 @@ def test_regex_detects_structured_values_and_validates_checksums():
     }
 
 
+def test_ipv4_detector_skips_longer_dotted_tokens_and_invalid_octets():
+    text = "Build 1.2.3.4.5. Hosts 192.0.2.42.example and node.192.0.2.42. Invalid 192.0.2.256."
+    assert not any(entity.label == "IP_ADDRESS" for entity in RegexDetector().detect(text))
+
+
 def test_regex_requires_context_for_ids_and_secrets_and_preserves_utility_numbers():
     text = "Usage 123456 kWh, price $123.45 on 2026-10-22; Account ID: AB-1234; API key = sk-abcdefgh1234."
     found = RegexDetector().detect(text)

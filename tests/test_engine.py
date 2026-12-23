@@ -132,6 +132,13 @@ def test_html_table_cells_keep_adjacent_emails_and_labels_separate(cells):
     assert all(re.fullmatch(r"\[\[EMAIL_\d+_[0-9a-f]+\]\]", value) for value in (first, second))
 
 
+@pytest.mark.parametrize("suffix", [".", ". Next sentence.", '."', ".\n"])
+def test_sentence_final_ipv4_is_redacted_without_consuming_punctuation(suffix):
+    result = Anonymizer(RegexDetector()).anonymize_text("Host 192.0.2.42" + suffix)
+    assert result.report["entity_counts"] == {"IP_ADDRESS": 1}
+    assert re.fullmatch(r"Host \[\[IP_ADDRESS_\d+_[0-9a-f]+\]\]" + re.escape(suffix), result.text)
+
+
 def test_regex_only_requires_review_when_contextual_detection_is_required():
     result = Anonymizer(detector=RegexDetector()).anonymize_text("Contact alice@example.test.")
     assert "alice@example.test" not in result.text
