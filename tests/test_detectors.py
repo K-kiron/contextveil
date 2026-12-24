@@ -28,6 +28,23 @@ def test_regex_detects_structured_values_and_validates_checksums():
     }
 
 
+@pytest.mark.parametrize("address", [
+    "sam.o'neil@example.test",
+    "d'arcy+notes@example.test",
+    "a'b'c@example.test",
+    "plain@example.test",
+])
+def test_email_offsets_include_internal_apostrophes_but_not_surrounding_quotes(address):
+    text = f"📨 Don't forget '{address}'."
+    found = RegexDetector().detect(text)
+    assert [(e.label, text[e.start:e.end]) for e in found] == [("EMAIL", address)]
+
+
+def test_email_quote_after_non_ascii_text_is_a_boundary():
+    text = "邮箱'alex@example.test'"
+    assert [text[e.start:e.end] for e in RegexDetector().detect(text)] == ["alex@example.test"]
+
+
 def test_ipv4_detector_skips_longer_dotted_tokens_and_invalid_octets():
     text = "Build 1.2.3.4.5. Hosts 192.0.2.42.example and node.192.0.2.42. Invalid 192.0.2.256."
     assert not any(entity.label == "IP_ADDRESS" for entity in RegexDetector().detect(text))

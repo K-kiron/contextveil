@@ -139,6 +139,14 @@ def test_sentence_final_ipv4_is_redacted_without_consuming_punctuation(suffix):
     assert re.fullmatch(r"Host \[\[IP_ADDRESS_\d+_[0-9a-f]+\]\]" + re.escape(suffix), result.text)
 
 
+def test_apostrophe_email_is_fully_redacted_and_distinct_from_its_suffix():
+    text = "To: sam.o'neil@example.test, neil@example.test. Copy 'sam.o'neil@example.test'."
+    result = Anonymizer(RegexDetector()).anonymize_text(text)
+    token = r"(\[\[EMAIL_\d+_[0-9a-f]+\]\])"
+    match = re.fullmatch(rf"To: {token}, {token}\. Copy '\1'\.", result.text)
+    assert match and match[1] != match[2]
+
+
 def test_regex_only_requires_review_when_contextual_detection_is_required():
     result = Anonymizer(detector=RegexDetector()).anonymize_text("Contact alice@example.test.")
     assert "alice@example.test" not in result.text

@@ -8,7 +8,13 @@ from collections.abc import Mapping, Sequence
 
 from .models import ContextVeilError, Detector, Entity
 
-_EMAIL = re.compile(r"(?<![\w.+-])[A-Z0-9._%+-]+@(?:[A-Z0-9-]+\.)+[A-Z]{2,}(?![\w-])", re.I)
+# Scan each local part once, excluding opening quotes from the captured address.
+# Check the Unicode word boundary after quotes so 邮箱'alex@example.test' still matches.
+_EMAIL = re.compile(
+    r"(?<![A-Z0-9._%+'-])'*(?<!\w)"
+    r"(?P<address>[A-Z0-9._%+-][A-Z0-9._%+'-]*@(?:[A-Z0-9-]+\.)+[A-Z]{2,})(?![\w-])",
+    re.I,
+)
 _PHONE = re.compile(
     r"(?<!\w)(?:\+1[ .-]?)?(?:\(\d{3}\)[ .-]?|\d{3}[ .-])\d{3}[ .-]\d{4}"
     r"(?:\s*(?:ext(?:ension)?\.?|x)\s*#?\s*\d+)?(?!\w)",
@@ -62,7 +68,9 @@ class RegexDetector:
         def add(pattern: re.Pattern[str], label: str) -> None:
             found.extend(Entity(match.start(), match.end(), label, source=self.name) for match in pattern.finditer(text))
 
-        add(_EMAIL, "EMAIL")
+        for match in _EMAIL.finditer(text):
+            start, end = match.span("address")
+            found.append(Entity(start, end, "EMAIL", source=self.name))
         add(_PHONE, "PHONE")
         found.extend(
             Entity(match.start(), match.end(), "SSN", source=self.name)
