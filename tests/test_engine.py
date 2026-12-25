@@ -147,6 +147,13 @@ def test_apostrophe_email_is_fully_redacted_and_distinct_from_its_suffix():
     assert match and match[1] != match[2]
 
 
+def test_compact_phone_in_free_text_is_redacted_without_changing_numeric_reference():
+    text = "Call +14165550182 ext. 123. Ref 4165550182."
+    result = Anonymizer(RegexDetector()).anonymize_text(text)
+    assert result.report["entity_counts"] == {"PHONE": 1}
+    assert re.fullmatch(r"Call \[\[PHONE_\d+_[0-9a-f]+\]\]\. Ref 4165550182\.", result.text)
+
+
 def test_regex_only_requires_review_when_contextual_detection_is_required():
     result = Anonymizer(detector=RegexDetector()).anonymize_text("Contact alice@example.test.")
     assert "alice@example.test" not in result.text

@@ -59,6 +59,22 @@ def test_regex_requires_context_for_ids_and_secrets_and_preserves_utility_number
     ]
 
 
+def test_compact_nanp_phone_spans_include_country_code_and_extensions():
+    text = "☎ Montréal: +15145550123, backup +14165550182x42 or +12125550199 ext. 7."
+    found = [entity for entity in RegexDetector().detect(text) if entity.label == "PHONE"]
+    assert [text[entity.start:entity.end] for entity in found] == [
+        "+15145550123", "+14165550182x42", "+12125550199 ext. 7",
+    ]
+
+
+def test_compact_nanp_phone_requires_prefix_valid_digit_groups_and_boundaries():
+    text = (
+        "IDs 4165550182 14165550182, timestamp 1766649600, expression n+14165550182. "
+        "Invalid +10165550182, +14161550182, +1416555018, +141655501829, +14165550182abc."
+    )
+    assert not any(entity.label == "PHONE" for entity in RegexDetector().detect(text))
+
+
 def test_phone_extension_is_included_in_the_same_redaction_span():
     text = "Call 416-555-0182 ext. 123; backup +1 647-555-0199x42."
     found = [entity for entity in RegexDetector().detect(text) if entity.label == "PHONE"]

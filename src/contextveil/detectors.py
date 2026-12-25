@@ -16,7 +16,11 @@ _EMAIL = re.compile(
     re.I,
 )
 _PHONE = re.compile(
-    r"(?<!\w)(?:\+1[ .-]?)?(?:\(\d{3}\)[ .-]?|\d{3}[ .-])\d{3}[ .-]\d{4}"
+    r"(?<!\w)(?:"
+    # Require +1 and NANP area/exchange prefixes for compact numbers to avoid matching bare IDs.
+    r"\+1[2-9][0-9]{2}[2-9][0-9]{6}"
+    r"|(?:\+1[ .-]?)?(?:\(\d{3}\)[ .-]?|\d{3}[ .-])\d{3}[ .-]\d{4}"
+    r")"
     r"(?:\s*(?:ext(?:ension)?\.?|x)\s*#?\s*\d+)?(?!\w)",
     re.I,
 )
