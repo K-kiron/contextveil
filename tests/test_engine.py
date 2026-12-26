@@ -139,6 +139,14 @@ def test_sentence_final_ipv4_is_redacted_without_consuming_punctuation(suffix):
     assert re.fullmatch(r"Host \[\[IP_ADDRESS_\d+_[0-9a-f]+\]\]" + re.escape(suffix), result.text)
 
 
+def test_mixed_ipv6_is_fully_redacted_and_distinct_from_its_ipv4_tail():
+    text = "Peer [2001:db8::192.0.2.42]:443, fallback 192.0.2.42."
+    result = Anonymizer(RegexDetector()).anonymize_text(text)
+    token = r"(\[\[IP_ADDRESS_\d+_[0-9a-f]+\]\])"
+    match = re.fullmatch(rf"Peer \[{token}\]:443, fallback {token}\.", result.text)
+    assert match and match[1] != match[2]
+
+
 def test_apostrophe_email_is_fully_redacted_and_distinct_from_its_suffix():
     text = "To: sam.o'neil@example.test, neil@example.test. Copy 'sam.o'neil@example.test'."
     result = Anonymizer(RegexDetector()).anonymize_text(text)

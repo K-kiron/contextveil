@@ -45,6 +45,23 @@ def test_email_quote_after_non_ascii_text_is_a_boundary():
     assert [text[e.start:e.end] for e in RegexDetector().detect(text)] == ["alex@example.test"]
 
 
+@pytest.mark.parametrize("address", [
+    "::ffff:192.0.2.42",
+    "2001:db8::192.0.2.42",
+    "2001:db8:1:2:3:4:192.0.2.42",
+])
+def test_mixed_ipv6_is_one_complete_span(address):
+    text = f"📡 主机 [{address}]:443"
+    found = RegexDetector().detect(text)
+    assert [(e.label, text[e.start:e.end]) for e in found] == [("IP_ADDRESS", address)]
+
+
+def test_invalid_ipv6_does_not_suppress_a_valid_ipv4_after_a_colon():
+    text = "Invalid ::ffff:192.0.2.999 and ::ffff:192.0.2.42.example. Peer abc:1:192.0.2.7."
+    found = RegexDetector().detect(text)
+    assert [(e.label, text[e.start:e.end]) for e in found] == [("IP_ADDRESS", "192.0.2.7")]
+
+
 def test_ipv4_detector_skips_longer_dotted_tokens_and_invalid_octets():
     text = "Build 1.2.3.4.5. Hosts 192.0.2.42.example and node.192.0.2.42. Invalid 192.0.2.256."
     assert not any(entity.label == "IP_ADDRESS" for entity in RegexDetector().detect(text))

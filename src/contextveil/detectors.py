@@ -27,8 +27,13 @@ _PHONE = re.compile(
 _SSN = re.compile(r"(?<!\d)(\d{3})-(\d{2})-(\d{4})(?!\d)")
 _CARD = re.compile(r"(?<!\w)(?:\d[ -]?){12,18}\d(?!\w)")
 # Allow a sentence-ending period, but not another dotted component.
-_IPV4 = re.compile(r"(?<![\w.])(?:\d{1,3}\.){3}\d{1,3}(?!\w|\.\w)")
-_IPV6 = re.compile(r"(?<![\w.:])(?:[A-F\d]{0,4}:){2,7}[A-F\d]{0,4}(?![\w:]|\.[\w])", re.I)
+_IPV4_BODY = r"(?:\d{1,3}\.){3}\d{1,3}"
+_IPV4 = re.compile(rf"(?<![\w.]){_IPV4_BODY}(?!\w|\.\w)")
+_IPV6 = re.compile(
+    r"(?<![\w.:])(?:[A-F\d]{0,4}:){2,7}"
+    rf"(?:(?P<ipv4>{_IPV4_BODY})|[A-F\d]{{0,4}})(?![\w:]|\.\w)",
+    re.I,
+)
 _URL = re.compile(r"(?<!\w)https?://[^\s<>\"']+", re.I)
 _ID = re.compile(
     r"\b(?:account|customer|patient|employee|case|invoice|order|passport|licen[cs]e|reference)"
@@ -89,12 +94,18 @@ class RegexDetector:
             for match in _CARD.finditer(text)
             if _luhn(match.group())
         )
-        for pattern in (_IPV4, _IPV6):
+        # Skip the dotted tail only after the entire IPv6 address passes validation.
+        embedded_ipv4_starts: set[int] = set()
+        for pattern in (_IPV6, _IPV4):
             for match in pattern.finditer(text):
+                if pattern is _IPV4 and match.start() in embedded_ipv4_starts:
+                    continue
                 try:
                     ipaddress.ip_address(match.group())
                 except ValueError:
                     continue
+                if match.lastgroup == "ipv4":
+                    embedded_ipv4_starts.add(match.start("ipv4"))
                 found.append(Entity(match.start(), match.end(), "IP_ADDRESS", source=self.name))
         for match in _URL.finditer(text):
             end = match.end()
