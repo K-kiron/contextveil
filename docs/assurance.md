@@ -73,8 +73,9 @@ review. Presentation syntax is normalized.
 
 HTML and XML are never executed; XML DTDs/entities are rejected. Inline text is
 assembled before detection. Attributes and comments may become separate text
-segments. DOCX XML parts must be UTF-8. Within supported Word paragraphs, text
-across runs stays together. Run tabs become tabs and explicit breaks (including
+segments. DOCX XML parts must be UTF-8. The extractor recognizes paragraphs in
+both the Transitional and Strict WordprocessingML namespaces. Text across runs
+stays together. Run tabs become tabs and explicit breaks (including
 page and column breaks) become newlines. Paragraph tab stops add no text.
 Extraction may omit tracked changes, embedded objects, drawings and other content. PDF
 extraction uses its text layer and can have incorrect reading order. All four

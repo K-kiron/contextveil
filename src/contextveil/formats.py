@@ -22,6 +22,14 @@ MAX_EXPANDED_BYTES = 40 * 1024 * 1024
 MAX_ARCHIVE_MEMBERS = 500
 MAX_PDF_PAGES = 100
 
+_DOCX_PARAGRAPH_NAMESPACES = {
+    namespace + "p": namespace
+    for namespace in (
+        "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}",
+        "{http://purl.oclc.org/ooxml/wordprocessingml/main}",
+    )
+}
+
 _YAML_EXPONENT = re.compile(r"[-+]?[0-9][0-9_]*(?:\.[0-9_]*)?[eE][-+]?[0-9]+\Z")
 
 
@@ -412,8 +420,10 @@ def _docx(raw: bytes) -> Document:
                 if "\x00" in xml or re.search(r"<!\s*(?:DOCTYPE|ENTITY)\b", xml, re.IGNORECASE):
                     raise ContextVeilError("DOCX XML entities are unsupported.")
                 root = ET.fromstring(xml)
-                namespace = "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}"
-                for paragraph in root.iter(namespace + "p"):
+                for paragraph in root.iter():
+                    namespace = _DOCX_PARAGRAPH_NAMESPACES.get(paragraph.tag)
+                    if namespace is None:
+                        continue
                     paragraph_text = _docx_paragraph_text(paragraph, namespace)
                     if paragraph_text.strip():
                         parts.append(paragraph_text)

@@ -182,6 +182,10 @@ def test_docx_extracts_paragraph_across_runs_without_original_archive(tmp_path):
     assert "private metadata" not in document.render(["[PERSON]"])
 
 
+@pytest.mark.parametrize("namespace", [
+    "http://schemas.openxmlformats.org/wordprocessingml/2006/main",
+    "http://purl.oclc.org/ooxml/wordprocessingml/main",
+], ids=["transitional", "strict"])
 @pytest.mark.parametrize("control,separator", [
     ("<w:tab/>", "\t"),
     ("<w:br/>", "\n"),
@@ -189,9 +193,9 @@ def test_docx_extracts_paragraph_across_runs_without_original_archive(tmp_path):
     ('<w:br w:type="column"/>', "\n"),
     ("<w:cr/>", "\n"),
 ])
-def test_docx_run_controls_separate_emails_without_inserting_tab_stops(tmp_path, control, separator):
+def test_docx_run_controls_separate_emails_without_inserting_tab_stops(tmp_path, control, separator, namespace):
     path = tmp_path / "contacts.docx"
-    xml = ('<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">'
+    xml = (f'<w:document xmlns:w="{namespace}">'
            '<w:body><w:p><w:pPr><w:tabs><w:tab w:val="left" w:pos="720"/></w:tabs></w:pPr>'
            '<w:r><w:t>alex@</w:t></w:r>'
            f'<w:r><w:t>example.test</w:t>{control}<w:t>lee@example.test</w:t></w:r>'
@@ -206,6 +210,19 @@ def test_docx_run_controls_separate_emails_without_inserting_tab_stops(tmp_path,
     token = r"\[\[EMAIL_\d+_[0-9a-f]+\]\]"
     assert re.fullmatch(token + separator + token + "\n", result.text)
     assert result.report["status"] == "review_required"
+
+
+def test_docx_ignores_unrelated_paragraph_namespaces(tmp_path):
+    path = tmp_path / "mixed.docx"
+    xml = ('<document xmlns="http://purl.oclc.org/ooxml/wordprocessingml/main"><body>'
+           '<p><r><t>First</t></r></p>'
+           '<p xmlns="urn:example:other"><r><t>Unrelated</t></r></p>'
+           '<p><r><t>Second</t></r></p>'
+           '</body></document>')
+    with zipfile.ZipFile(path, "w") as archive:
+        archive.writestr("[Content_Types].xml", "<Types/>")
+        archive.writestr("word/document.xml", xml)
+    assert [s.text for s in load_document(path).segments] == ["First", "Second"]
 
 
 def test_docx_cannot_bypass_entity_guard_using_utf16(tmp_path):
