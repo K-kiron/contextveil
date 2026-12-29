@@ -62,6 +62,25 @@ def test_resolved_outer_span_counts_as_coverage_but_not_exact_match():
     assert report["overall"]["gold_character_coverage"]["rate"] == 1.0
 
 
+def test_character_coverage_splits_predictions_across_gold_labels_and_skips_gaps():
+    text = "ABCDEFGHIJKLMNO"
+    gold = [
+        {"start": 8, "end": 12, "label": "EMAIL"},
+        {"start": 1, "end": 6, "label": "PERSON"},
+        {"start": 13, "end": 15, "label": "PERSON"},
+    ]
+    # [4, 9) overlaps both labels. [12, 13) only touches their boundaries.
+    predictions = [Entity(12, 13, "ORG"), Entity(4, 9, "ORG"), Entity(0, 3, "ORG")]
+    report = evaluate([{"text": text, "entities": gold}], FixedDetector({text: predictions}))
+    assert report["by_type"]["PERSON"]["gold_character_coverage"] == {
+        "covered": 4, "total": 7, "rate": 4 / 7,
+    }
+    assert report["by_type"]["EMAIL"]["gold_character_coverage"] == {
+        "covered": 1, "total": 4, "rate": 1 / 4,
+    }
+    assert report["overall"]["gold_character_coverage"] == {"covered": 5, "total": 11, "rate": 5 / 11}
+
+
 def test_crossing_detector_spans_fail_closed():
     text = "ABCDE"
     with pytest.raises(ContextVeilError, match="partially overlap"):

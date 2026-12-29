@@ -58,6 +58,23 @@ def _gold_entities(case: dict) -> tuple[str, list[Entity]]:
     return text, gold
 
 
+def _covered_characters(gold: list[Entity], selected: list[Entity]) -> Counter[str]:
+    """Count overlap by gold label in two sorted, internally disjoint span lists."""
+    covered: Counter[str] = Counter()
+    i = j = 0
+    while i < len(gold) and j < len(selected):
+        entity, prediction = gold[i], selected[j]
+        overlap = min(entity.end, prediction.end) - max(entity.start, prediction.start)
+        if overlap > 0:
+            covered[entity.label] += overlap
+        # A longer span may still overlap the next span in the other list.
+        if entity.end <= prediction.end:
+            i += 1
+        if prediction.end <= entity.end:
+            j += 1
+    return covered
+
+
 def evaluate(cases: list[dict], detector: Detector) -> dict:
     """Score exact spans and gold-character coverage; never include case text or ids."""
     if type(cases) is not list:
@@ -87,13 +104,9 @@ def evaluate(cases: list[dict], detector: Detector) -> dict:
         predicted_counts = Counter(entity.label for entity in selected)
         match_counts = Counter(label for _, _, label in matches)
         characters: Counter[str] = Counter()
-        covered: Counter[str] = Counter()
         for entity in gold:
             characters[entity.label] += entity.end - entity.start
-            covered[entity.label] += sum(
-                max(0, min(entity.end, prediction.end) - max(entity.start, prediction.start))
-                for prediction in selected
-            )
+        covered = _covered_characters(gold, selected)
 
         aggregate_gold.update(gold_counts)
         aggregate_predicted.update(predicted_counts)
