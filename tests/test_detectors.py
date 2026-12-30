@@ -62,6 +62,21 @@ def test_invalid_ipv6_does_not_suppress_a_valid_ipv4_after_a_colon():
     assert [(e.label, text[e.start:e.end]) for e in found] == [("IP_ADDRESS", "192.0.2.7")]
 
 
+@pytest.mark.parametrize("url, suffix", [
+    ("https://example.test/wiki/A_(B_(C))", ")."),
+    ("https://example.test/?ids=[1,2]", "];"),
+    ("https://example.test/{item}", "}!"),
+    ("http://[2001:db8::1]", "."),
+    ("https://example.test/a(b)c", ")]}"),
+    ("https://example.test/%28", "),"),
+    ("https://example.test/plain", "?!"),
+])
+def test_url_offsets_keep_paired_brackets_and_exclude_prose(url, suffix):
+    prefix = "🔗 参见 "
+    found = RegexDetector().detect(prefix + url + suffix)
+    assert [(e.start, e.end) for e in found if e.label == "URL"] == [(len(prefix), len(prefix + url))]
+
+
 def test_ipv4_detector_skips_longer_dotted_tokens_and_invalid_octets():
     text = "Build 1.2.3.4.5. Hosts 192.0.2.42.example and node.192.0.2.42. Invalid 192.0.2.256."
     assert not any(entity.label == "IP_ADDRESS" for entity in RegexDetector().detect(text))

@@ -45,10 +45,36 @@ _SECRET = re.compile(
     r"\s*[:=]\s*[\"']?(?P<value>[A-Z\d_./+=-]{8,})",
     re.I,
 )
-_TRAILING_URL_PUNCTUATION = ".,;:!?)]}"
+_TRAILING_URL_PUNCTUATION = ".,;:!?"
+_URL_OPENERS = {")": "(", "]": "[", "}": "{"}
 _GLOSSARY_LABEL = re.compile(r"[A-Z][A-Z0-9_]{0,31}\Z")
 _MAX_GLOSSARY_ENTRIES = 1000
 _MAX_GLOSSARY_VALUE_LENGTH = 256
+
+
+def _url_end(text: str, start: int, end: int) -> int:
+    """Keep paired URL brackets while leaving prose and Markdown wrappers outside."""
+    while end > start and text[end - 1] in _TRAILING_URL_PUNCTUATION:
+        end -= 1
+    if end == start or text[end - 1] not in _URL_OPENERS:
+        return end
+
+    # Track the last URL character in one pass, even for long runs of closing brackets.
+    depth = dict.fromkeys(_URL_OPENERS.values(), 0)
+    last = start
+    for index in range(start, end):
+        char = text[index]
+        if char in depth:
+            depth[char] += 1
+        elif char in _URL_OPENERS:
+            opener = _URL_OPENERS[char]
+            if not depth[opener]:
+                continue
+            depth[opener] -= 1
+        elif char in _TRAILING_URL_PUNCTUATION:
+            continue
+        last = index + 1
+    return last
 
 
 def _luhn(value: str) -> bool:
@@ -108,9 +134,7 @@ class RegexDetector:
                     embedded_ipv4_starts.add(match.start("ipv4"))
                 found.append(Entity(match.start(), match.end(), "IP_ADDRESS", source=self.name))
         for match in _URL.finditer(text):
-            end = match.end()
-            while end > match.start() and text[end - 1] in _TRAILING_URL_PUNCTUATION:
-                end -= 1
+            end = _url_end(text, match.start(), match.end())
             if end > match.start():
                 found.append(Entity(match.start(), end, "URL", source=self.name))
         for pattern, label in ((_ID, "ID"), (_SECRET, "SECRET")):

@@ -139,6 +139,14 @@ def test_sentence_final_ipv4_is_redacted_without_consuming_punctuation(suffix):
     assert re.fullmatch(r"Host \[\[IP_ADDRESS_\d+_[0-9a-f]+\]\]" + re.escape(suffix), result.text)
 
 
+def test_url_redaction_preserves_markdown_wrapper_and_ipv6_sentence_boundary():
+    text = "See [entry](https://example.test/wiki/A_(B)) and http://[2001:db8::1]."
+    result = Anonymizer(RegexDetector()).anonymize_text(text)
+    assert result.report["entity_counts"] == {"URL": 2}
+    token = r"\[\[URL_\d+_[0-9a-f]+\]\]"
+    assert re.fullmatch(rf"See \[entry\]\({token}\) and {token}\.", result.text)
+
+
 def test_mixed_ipv6_is_fully_redacted_and_distinct_from_its_ipv4_tail():
     text = "Peer [2001:db8::192.0.2.42]:443, fallback 192.0.2.42."
     result = Anonymizer(RegexDetector()).anonymize_text(text)
