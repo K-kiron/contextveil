@@ -12,7 +12,7 @@ import tempfile
 from pathlib import Path
 
 from .engine import Anonymizer, default_detector
-from .formats import MAX_SOURCE_BYTES, load_document
+from .formats import MAX_SOURCE_BYTES, _parse_json, load_document
 from .models import ContextVeilError, ValidationError
 from .policy import Policy
 
@@ -22,8 +22,10 @@ def _json_file(path: str):
         source = Path(path)
         if source.stat().st_size > MAX_SOURCE_BYTES:
             raise ContextVeilError("Configuration or evaluation input exceeds the size limit.")
-        return json.loads(source.read_text(encoding="utf-8-sig"))
-    except (OSError, ValueError, UnicodeError):
+        return _parse_json(source.read_text(encoding="utf-8-sig"))
+    except ContextVeilError:
+        raise
+    except (OSError, ValueError, RecursionError):
         raise ContextVeilError("Unable to read a valid JSON configuration file.") from None
 
 
@@ -123,8 +125,10 @@ def main(argv: list[str] | None = None) -> int:
                 raise ContextVeilError("Evaluation dataset exceeds the size limit.")
             try:
                 with dataset.open(encoding="utf-8-sig") as records:
-                    cases = [json.loads(line) for line in records if line.strip()]
-            except (ValueError, UnicodeError):
+                    cases = [_parse_json(line) for line in records if line.strip()]
+            except ContextVeilError:
+                raise
+            except (ValueError, RecursionError):
                 raise ContextVeilError("Invalid evaluation JSONL.") from None
             report = evaluate(cases, detector)
             print(json.dumps(report, indent=2))

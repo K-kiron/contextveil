@@ -61,8 +61,10 @@ of truncating it. Limits do not constitute a resource-isolation sandbox: parsers
 and models process data in the calling process, and compressed inputs can be
 expensive before extraction limits are reached.
 
-JSON duplicate keys and nonfinite numbers are rejected. JSONL preserves record
-ordering and blank records. CSV/TSV require consistent row widths and have no
+JSON duplicate keys and nonfinite numbers are rejected. The same checks apply
+to CLI policies, glossaries, recovery reports and JSONL evaluation cases.
+JSONL document conversion preserves record ordering and blank records.
+CSV/TSV require consistent row widths and have no
 spreadsheet formula execution. Outputs retain non-PII formulas as text; importing
 untrusted CSV into a spreadsheet remains an application-level decision.
 

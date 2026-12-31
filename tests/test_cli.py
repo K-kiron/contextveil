@@ -4,6 +4,8 @@ import json
 import re
 from pathlib import Path
 
+import pytest
+
 from contextveil import cli
 
 
@@ -53,6 +55,25 @@ def test_strict_review_gate_emits_no_output(tmp_path, capsys):
     assert not output.exists()
     assert "alice@example.test" not in captured.out + captured.err
     assert json.loads(captured.err)["status"] == "review_required"
+
+
+@pytest.mark.parametrize("option, content", [
+    ("--policy", '{"require_contextual": true, "require_contextual": false}'),
+    ("--policy", r'{"field_types": {"private_field": "ID", "private_\u0066ield": "PERSON"}}'),
+    ("--glossary", '[{"value": "Alice", "value": "Bob", "label": "PERSON"}]'),
+])
+def test_duplicate_config_keys_prevent_output_even_with_review_override(tmp_path, capsys, option, content):
+    source = tmp_path / "source.txt"
+    source.write_text("Alice replied.", encoding="utf-8")
+    config = tmp_path / "private.json"
+    config.write_text(content, encoding="utf-8-sig")
+    output = tmp_path / "released"
+    options = ("--rules-only", "--allow-review", option, str(config))
+    assert cli.main(_args(source, output=output, options=options)) == 2
+    captured = capsys.readouterr()
+    assert not captured.out and not output.exists()
+    assert "Duplicate JSON" in captured.err
+    assert all(value not in captured.err for value in ("private", "Alice", "Bob", "require_contextual"))
 
 
 def test_missing_model_does_not_fall_back_to_rules(tmp_path, capsys):
@@ -157,6 +178,19 @@ def test_evaluate_threshold_failure_and_invalid_threshold(tmp_path, capsys):
     captured = capsys.readouterr()
     assert not captured.out
     assert "threshold" in captured.err.lower()
+
+
+def test_evaluate_rejects_duplicate_gold_keys_without_printing_partial_scores(tmp_path, capsys):
+    dataset = tmp_path / "gold.jsonl"
+    dataset.write_text(
+        '{"text":"None","entities":[]}\n'
+        '{"text":"Alice","entities":[{"start":0,"end":5,"end":4,"label":"PERSON"}]}\n',
+        encoding="utf-8",
+    )
+    assert cli.main(["evaluate", str(dataset), "--rules-only"]) == 2
+    captured = capsys.readouterr()
+    assert not captured.out
+    assert "Duplicate JSON" in captured.err and "Alice" not in captured.err
 
 
 def test_evaluate_preserves_entity_offsets_after_unicode_separators(tmp_path, capsys):
