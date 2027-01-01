@@ -74,7 +74,9 @@ quote date values to make them explicit strings. Comments are omitted and trigge
 review. Presentation syntax is normalized.
 
 HTML and XML are never executed; XML DTDs/entities are rejected. Inline text is
-assembled before detection. Attributes and comments may become separate text
+assembled before detection. Common HTML blocks, including address blocks,
+description list entries and table cells, separate text even without intervening
+whitespace. The extractor does not evaluate CSS. Attributes and comments may become separate text
 segments. DOCX XML parts must be UTF-8. The extractor recognizes paragraphs in
 both the Transitional and Strict WordprocessingML namespaces. Text across runs
 stays together. Run tabs become tabs and explicit breaks (including

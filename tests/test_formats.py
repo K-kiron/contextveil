@@ -161,6 +161,12 @@ def test_inline_markup_stays_together_and_nested_xml_keeps_reading_order():
     assert [segment.text for segment in xml.segments] == ["ABDEF"]
 
 
+@pytest.mark.parametrize("tag", ["section", "article", "header", "footer", "aside", "blockquote", "pre"])
+def test_html_block_boundaries_preserve_inline_text(tag):
+    document = load_text(f"Before<{tag}>in<span>line</span></{tag}>After", "html")
+    assert [segment.text for segment in document.segments] == ["Before", "inline", "After"]
+
+
 def test_xml_rejects_dtd():
     with pytest.raises(ContextVeilError):
         load_text('<!DOCTYPE root [<!ENTITY secret SYSTEM "file:///x">]><root>&secret;</root>', "xml")

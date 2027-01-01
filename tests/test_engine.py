@@ -132,6 +132,27 @@ def test_html_table_cells_keep_adjacent_emails_and_labels_separate(cells):
     assert all(re.fullmatch(r"\[\[EMAIL_\d+_[0-9a-f]+\]\]", value) for value in (first, second))
 
 
+@pytest.mark.parametrize("entries", [
+    "<dt>Phones</dt><dd>416-555-0123</dd><dd>212-555-0123</dd>",
+    "<dt>Phones<dd>416-555-0123<dd>212-555-0123",
+])
+def test_html_description_list_separates_adjacent_phone_numbers(entries):
+    document = load_text(f"<dl>{entries}</dl>Paris", "html")
+    result = Anonymizer(RegexDetector()).anonymize(document)
+    assert result.report["entity_counts"] == {"PHONE": 2}
+    label, first, second, city = result.text.splitlines()
+    assert (label, city) == ("Phones", "Paris")
+    assert first != second
+    assert all(re.fullmatch(r"\[\[PHONE_\d+_[0-9a-f]+\]\]", value) for value in (first, second))
+
+
+def test_html_contact_block_keeps_surrounding_text_out_of_email():
+    document = load_text("Contact<address>alex@<strong>example</strong>.test</address>Paris", "html")
+    result = Anonymizer(RegexDetector()).anonymize(document)
+    assert re.fullmatch(r"Contact\n\[\[EMAIL_\d+_[0-9a-f]+\]\]\nParis\n", result.text)
+    assert result.report["status"] == "review_required"
+
+
 @pytest.mark.parametrize("suffix", [".", ". Next sentence.", '."', ".\n"])
 def test_sentence_final_ipv4_is_redacted_without_consuming_punctuation(suffix):
     result = Anonymizer(RegexDetector()).anonymize_text("Host 192.0.2.42" + suffix)

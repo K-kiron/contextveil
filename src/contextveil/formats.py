@@ -298,7 +298,11 @@ def _yaml(text: str) -> Document:
 
 
 class _HTMLText(HTMLParser):
-    _boundaries = frozenset({"p", "div", "li", "tr", "th", "td", "h1", "h2", "h3", "h4", "h5", "h6"})
+    _boundaries = frozenset({
+        "address", "article", "aside", "blockquote", "div", "footer", "header", "main", "nav", "section",
+        "h1", "h2", "h3", "h4", "h5", "h6", "p", "pre", "figure", "figcaption",
+        "dl", "dt", "dd", "ol", "ul", "li", "table", "caption", "tr", "th", "td",
+    })
 
     def __init__(self) -> None:
         super().__init__(convert_charrefs=True)
@@ -325,7 +329,7 @@ class _HTMLText(HTMLParser):
             self.extras.append(data.strip())
 
     def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
-        # A new cell can start without an explicit closing tag for the previous cell.
+        # Table cells and list entries can omit the previous item's closing tag.
         if tag in self._boundaries or tag in {"br", "hr"}:
             self._flush()
         self.extras.extend(value for _, value in attrs if value and value.strip())
